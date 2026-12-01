@@ -644,6 +644,7 @@ class Qdrant(VectorDb):
         """
 
         formatted_filters = self._build_query_filter(filters)
+        scoped_filter = self._merge_filters(formatted_filters, self._user_scope_filter(user_id))
         if self.search_type == SearchType.vector:
             results = self._run_vector_search_sync(query, limit, formatted_filters=scoped_filter)  # type: ignore
         elif self.search_type == SearchType.keyword:
@@ -663,6 +664,7 @@ class Qdrant(VectorDb):
         user_id: Optional[str] = None,
     ) -> List[Document]:
         formatted_filters = self._build_query_filter(filters)
+        scoped_filter = self._merge_filters(formatted_filters, self._user_scope_filter(user_id))
         if self.search_type == SearchType.vector:
             results = await self._run_vector_search_async(query, limit, formatted_filters=scoped_filter)  # type: ignore
         elif self.search_type == SearchType.keyword:
