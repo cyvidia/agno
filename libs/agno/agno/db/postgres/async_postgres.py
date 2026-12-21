@@ -505,15 +505,14 @@ class AsyncPostgresDb(AsyncBaseDb):
 
             # Add indexes to the table definition
             for idx_col in indexes:
-                idx_name = f"idx_{table_name}_{idx_col}"
+                # Index names carry the table name, so a long one (a per-tenant session table, and the
+                # runs table named after it) would push them past the 63 bytes Postgres allows
+                idx_name = bound_index_name(type(self).__name__, f"idx_{table_name}_{idx_col}")
                 table.append_constraint(Index(idx_name, idx_col))
 
             # Composite indexes
             for idx_config in schema_composite_indexes:
-                idx_name = f"idx_{table_name}_{'_'.join(idx_config['columns'])}"
-                if table_type == "component_metrics":
-                    # Named after the session table, so a long session table name would push it past 63 bytes
-                    idx_name = bound_index_name(type(self).__name__, idx_name)
+                idx_name = bound_index_name(type(self).__name__, f"idx_{table_name}_{'_'.join(idx_config['columns'])}")
                 table.append_constraint(Index(idx_name, *idx_config["columns"]))
 
             # Partial unique indexes
@@ -523,7 +522,7 @@ class AsyncPostgresDb(AsyncBaseDb):
                 if missing:
                     raise ValueError(f"Partial unique index references missing columns in {table_name}: {missing}")
 
-                idx_name = f"{table_name}_{idx_config['name']}"
+                idx_name = bound_index_name(type(self).__name__, f"{table_name}_{idx_config['name']}")
                 Index(
                     idx_name,
                     *[table.c[c] for c in idx_columns],

@@ -598,15 +598,14 @@ class PostgresDb(BaseDb):
             for idx_col in indexes:
                 if idx_col not in table.c:
                     raise ValueError(f"Index references missing column in {table_name}: {idx_col}")
-                idx_name = f"idx_{table_name}_{idx_col}"
+                # Index names carry the table name, so a long one (a per-tenant session table, and the
+                # runs table named after it) would push them past the 63 bytes Postgres allows
+                idx_name = bound_index_name(type(self).__name__, f"idx_{table_name}_{idx_col}")
                 Index(idx_name, table.c[idx_col])  # Correct way; do NOT append as constraint
 
             # Composite indexes
             for idx_config in schema_composite_indexes:
-                idx_name = f"idx_{table_name}_{'_'.join(idx_config['columns'])}"
-                if table_type == "component_metrics":
-                    # Named after the session table, so a long session table name would push it past 63 bytes
-                    idx_name = bound_index_name(type(self).__name__, idx_name)
+                idx_name = bound_index_name(type(self).__name__, f"idx_{table_name}_{'_'.join(idx_config['columns'])}")
                 idx_cols = [table.c[c] for c in idx_config["columns"]]
                 Index(idx_name, *idx_cols)
 
@@ -617,7 +616,7 @@ class PostgresDb(BaseDb):
                 if missing:
                     raise ValueError(f"Partial unique index references missing columns in {table_name}: {missing}")
 
-                idx_name = f"{table_name}_{idx_config['name']}"
+                idx_name = bound_index_name(type(self).__name__, f"{table_name}_{idx_config['name']}")
                 Index(
                     idx_name,
                     *[table.c[c] for c in idx_columns],

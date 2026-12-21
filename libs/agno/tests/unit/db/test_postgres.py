@@ -108,6 +108,37 @@ def test_long_session_table_keeps_distinct_metrics_names(mock_engine, db_type):
     assert other.component_metrics_table_name != db.component_metrics_table_name
 
 
+def test_long_session_table_keeps_runs_index_names_within_the_identifier_limit(mock_engine, mock_session):
+    """A per-tenant session table names the runs table after itself; the index names built from it must still fit."""
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.schema import CreateIndex
+
+    session_table = "tenant_customer-0-swj31_agent_sessions"
+    db = PostgresDb(db_engine=mock_engine, session_table=session_table)
+    db.Session = Mock(return_value=mock_session)
+    db.create_schema = False
+    assert db.runs_table_name == f"{session_table}_runs"
+    # Unbounded, this one is 68 bytes
+    assert len(f"idx_{db.runs_table_name}_session_id_run_index") > 63
+
+    with (
+        patch.object(PostgresDb, "table_exists", return_value=False),
+        patch("agno.db.postgres.postgres.is_table_available", return_value=False),
+        patch.object(Table, "create"),
+    ):
+        table = db._get_or_create_table(db.runs_table_name, "runs", True)
+
+    names = [index.name for index in table.indexes]
+    assert names
+    assert len(set(names)) == len(names)
+    assert all(len(name.encode("utf-8")) <= 63 for name in names)
+    # SQLAlchemy refuses an over-long index name when it renders the DDL
+    for index in table.indexes:
+        CreateIndex(index).compile(dialect=postgresql.dialect())
+    # A name that already fits is left as it was
+    assert f"idx_{db.runs_table_name}_session_id" in names
+
+
 def test_init_with_engine(mock_engine):
     """Test initialization with engine"""
     db = PostgresDb(db_engine=mock_engine, session_table="sessions")
